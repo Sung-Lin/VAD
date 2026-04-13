@@ -127,3 +127,10 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# VAD runtime artifacts
+ckpts/
+data/
+work_dirs/
+.envrc
+docs/install_pyenv.md
