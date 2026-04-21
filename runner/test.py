@@ -133,6 +133,12 @@ def main():
 
     writer.close()
 
+    # Attach sample_token after evaluate() — format_results iterates result keys
+    # and would treat 'sample_token' as a bbox format name if added earlier.
+    for i, res in enumerate(all_results):
+        if i < len(val_dataset.data_infos):
+            res['sample_token'] = val_dataset.data_infos[i]['token']
+
     # ---- optional pkl dump ----------------------------------------------- #
     out_path = args.out or os.path.join(cfg.log.work_dir, 'results_nusc.pkl')
     with open(out_path, 'wb') as f:

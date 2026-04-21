@@ -2,6 +2,7 @@ import io
 import sys
 sys.path.append('')
 
+import cv2
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
@@ -192,6 +193,57 @@ def _to_numpy(x):
     if hasattr(x, 'tensor'):
         return x.tensor.numpy()
     return np.array(x)
+
+
+# --------------------------------------------------------------------------- #
+# BEV + camera composite
+# --------------------------------------------------------------------------- #
+
+_CAMS_FRONT = ['CAM_FRONT_LEFT', 'CAM_FRONT', 'CAM_FRONT_RIGHT']
+_CAMS_BACK  = ['CAM_BACK_LEFT',  'CAM_BACK',  'CAM_BACK_RIGHT']
+
+
+def cam_composite(bev_img, cam_imgs, cam_w=640, cam_h=360):
+    """Compose BEV predictions with 6 surrounding camera images.
+
+    Layout (top→bottom):
+        [ CAM_FRONT_LEFT | CAM_FRONT | CAM_FRONT_RIGHT ]
+        [          BEV (centered)                      ]
+        [ CAM_BACK_LEFT  | CAM_BACK  | CAM_BACK_RIGHT  ]
+
+    Args:
+        bev_img:   H×W×3 uint8 numpy array from bev_render().
+        cam_imgs:  dict {cam_name: H×W×3 uint8 numpy array} with all 6 cameras.
+        cam_w:     Width to resize each camera image to.
+        cam_h:     Height to resize each camera image to.
+
+    Returns:
+        np.ndarray: composite H×W×3 uint8 image.
+    """
+    canvas_w = cam_w * 3
+    bev_size = cam_h * 2  # square BEV panel height = two cam rows
+
+    def _resize(img):
+        return cv2.resize(img, (cam_w, cam_h), interpolation=cv2.INTER_AREA)
+
+    def _row(cams):
+        strips = []
+        for c in cams:
+            if c in cam_imgs and cam_imgs[c] is not None:
+                strips.append(_resize(cam_imgs[c]))
+            else:
+                strips.append(np.zeros((cam_h, cam_w, 3), dtype=np.uint8))
+        return np.concatenate(strips, axis=1)  # (cam_h, canvas_w, 3)
+
+    front_row = _row(_CAMS_FRONT)
+    back_row  = _row(_CAMS_BACK)
+
+    bev_resized = cv2.resize(bev_img, (bev_size, bev_size), interpolation=cv2.INTER_AREA)
+    bev_row = np.zeros((bev_size, canvas_w, 3), dtype=np.uint8)
+    pad = (canvas_w - bev_size) // 2
+    bev_row[:, pad:pad + bev_size] = bev_resized
+
+    return np.concatenate([front_row, bev_row, back_row], axis=0)
 
 
 # --------------------------------------------------------------------------- #
