@@ -1,0 +1,25 @@
+model:
+  type: VAD
+  config: projects/configs/VAD/VAD_base_stage_2.py
+
+data:
+  root: data/nuscenes
+  canbus: data/can_bus
+  ann_train: data/nuscenes/vad_nuscenes_infos_temporal_train.pkl
+  ann_val:   data/nuscenes/vad_nuscenes_infos_temporal_val.pkl
+  num_workers: 4
+  batch_size_per_gpu: 1
+
+train:
+  epochs: 12
+  base_lr: 2.0e-4
+  weight_decay: 0.01
+  grad_clip: 35.0
+  checkpoint_interval: 1
+  val_interval: 1
+  resume: null
+
+log:
+  work_dir: work_dirs/vad_base
+  log_interval: 50
+  tensorboard_port: 6006
