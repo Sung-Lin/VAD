@@ -356,36 +356,96 @@ print(f'Train: {len(train_loader)} batches  Val: {len(val_loader)} batches')
 
 驗證：印出模型參數量與 train/val batch 數，無錯誤。
 
-### Phase 3 — 訓練測試（2 epoch）
+### Phase 3 — 訓練驗證
 
-**執行前**：先以 `nvidia-smi` 確認空閒 GPU，再告知 Claude 使用哪些卡。
+#### 執行前準備
 
-**執行前修改 `runner/configs/vad_base.yaml`**：
+1. `nvidia-smi` 確認空閒 GPU，決定要用哪幾張卡
+2. 修改 `runner/configs/vad_base.yaml`（測試期間暫用較短設定）：
+
 ```yaml
 train:
   epochs: 2
-  log_interval: 10   # 暫時調低，讓短測試有更多輸出
+  log_interval: 10
+log:
+  work_dir: work_dirs/vad_train_test   # 與正式訓練隔離
 ```
 
-**3a — Single GPU：**
+#### 3a — Single GPU（~25 分鐘 / epoch）
+
 ```bash
 CUDA_VISIBLE_DEVICES=<選定的卡> python runner/train.py \
   --config runner/configs/vad_base.yaml
 ```
 
-**3b — Multi-GPU（DDP）**：先將 `work_dir` 改為 `work_dirs/vad_base_ddp` 避免覆蓋：
+**通過標準：**
+- 每 10 步印出一行 `[ep1 step10] loss=X.XX lr=X.XXe-04`，loss 值合理（不為 NaN/inf）
+- Epoch 1 結束後出現 val metrics（`plan_L2_1s` 等）
+- `work_dirs/vad_train_test/epoch_1.pth`、`epoch_2.pth` 存在
+- TensorBoard events 檔案寫入 `work_dirs/vad_train_test/`
+
+#### 3b — Multi-GPU DDP（torchrun）
+
+使用與 3a 相同 yaml（work_dir 已隔離），選 2–4 張空閒卡：
+
 ```bash
-CUDA_VISIBLE_DEVICES=<卡號,卡號,...> torchrun --nproc_per_node=<卡數> \
+CUDA_VISIBLE_DEVICES=<卡號,卡號,...> torchrun \
+  --nproc_per_node=<卡數> \
   runner/train.py --config runner/configs/vad_base.yaml
 ```
 
-驗證：
-- 每 10 步一行 log（loss + lr）
-- Epoch 結束後印出 val metrics
-- 儲存 `epoch_1.pth`、`epoch_2.pth`
-- `val/bev_vis` 寫入 TensorBoard
+**通過標準：**
+- 啟動時出現 `Initialized DDP: rank 0 / world_size N`
+- 只有 rank 0 輸出 log（不重複 N 次）
+- `nvidia-smi` 確認所有選定的卡均有 GPU 使用率
+- Epoch 結束後 checkpoint 只存一份（rank 0），不重複
+- loss 值與 single GPU 量級相當（DDP 縮放正常）
 
-**測試完畢後還原 yaml**（`epochs: 12`、`log_interval: 50`、`work_dir: work_dirs/vad_base`）。
+#### 3c — Resume from checkpoint
+
+承接 3a 的結果，驗證從 `epoch_1.pth` 接續訓練：
+
+修改 yaml：
+```yaml
+train:
+  epochs: 3          # 延伸到第 3 epoch
+  resume: work_dirs/vad_train_test/epoch_1.pth
+```
+
+```bash
+CUDA_VISIBLE_DEVICES=<選定的卡> python runner/train.py \
+  --config runner/configs/vad_base.yaml
+```
+
+**通過標準：**
+- 啟動時印出 `Resumed from ... (epoch 1)`
+- 訓練從 epoch 2 開始（不重跑 epoch 1）
+- `epoch_3.pth` 存在
+
+#### 3d — Emergency checkpoint（SIGINT）
+
+啟動訓練後，等約 30 秒再按 Ctrl-C：
+
+```bash
+CUDA_VISIBLE_DEVICES=<選定的卡> python runner/train.py \
+  --config runner/configs/vad_base.yaml
+# 訓練開始後按 Ctrl-C
+```
+
+**通過標準：**
+- 出現 `Emergency checkpoint saved to .../emergency_ckpt.pth`
+- `work_dirs/vad_train_test/emergency_ckpt.pth` 存在且可載入
+
+#### 測試完畢後還原 yaml
+
+```yaml
+train:
+  epochs: 12
+  log_interval: 50
+  resume: null
+log:
+  work_dir: work_dirs/vad_base
+```
 
 ### Phase 4 — Evaluation（使用現有 checkpoint）
 
