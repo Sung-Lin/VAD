@@ -35,11 +35,9 @@ sudo apt install gcc-9 g++-9
 
 ```bash
 # 從 GitHub clone（含 runner/ 的 feature branch）
-git clone -b feature/runner git@github.com:hustvl/VAD.git ~/VAD
+git clone -b feature/runner git@github.com:Sung-Lin/VAD.git ~/VAD
 cd ~/VAD
 ```
-
-> **注意：** 若原始 repo 無 `feature/runner` branch，請向倉庫管理員索取存取權限或直接複製目錄。
 
 ---
 
